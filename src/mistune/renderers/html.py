@@ -98,6 +98,15 @@ class HTMLRenderer(BaseRenderer):
     def inline_html(self, html: str) -> str:
         if self._escape:
             return escape_text(html)
+
+    def block_math(self, text: str) -> str:
+        return f'<div class="math-block">{text}</div>'
+
+    def inline_math(self, text: str) -> str:
+        return f'<span class="math-inline">{text}</span>'
+
+    def flowchart(self, text: str, tree: Dict[str, Any]) -> str:
+        return f'<div class="flowchart">{text}</div>'
         return html
 
     def paragraph(self, text: str) -> str:
