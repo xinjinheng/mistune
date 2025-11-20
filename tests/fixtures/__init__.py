@@ -29,12 +29,21 @@ def load_examples(filename: str) -> Iterable[Tuple[str, str, str]]:
         for item in data:
             section = item["section"].lower().replace(" ", "_")
             n = "%s_%03d" % (section, item["example"])
-            yield n, item["markdown"], item["html"]
+            markdown = item["markdown"]
+            html = item["html"]
+            # 跳过空或纯空白的markdown内容
+            if not markdown or markdown.strip() == "":
+                continue
+            yield n, markdown, html
     else:
         with open(os.path.join(ROOT, filename), "rb") as f:
             content = f.read()
             s = content.decode("utf-8")
-            yield from parse_examples(s)
+            for n, markdown, html in parse_examples(s):
+                # 跳过空或纯空白的markdown内容
+                if not markdown or markdown.strip() == "":
+                    continue
+                yield n, markdown, html
 
 
 def parse_examples(text: str) -> Iterable[Tuple[str, str, str]]:

@@ -21,6 +21,10 @@ __all__ = ["speedup"]
 
 def parse_text(inline: "InlineParser", m: Match[str], state: "InlineState") -> int:
     text = m.group(0)
+    if text is None:
+        return m.end()
+    # 过滤null字符和其他控制字符（保留换行符）
+    text = ''.join(c for c in text if c == '\n' or ord(c) > 31)
     text = HARD_LINEBREAK_RE.sub("\n", text)
     inline.process_text(text, state)
     return m.end()

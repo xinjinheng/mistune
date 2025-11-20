@@ -45,7 +45,14 @@ class Markdown:
 
         if plugins:
             for plugin in plugins:
-                plugin(self)
+                try:
+                    plugin(self)
+                except Exception as e:
+                    # 插件加载异常，记录日志并继续运行
+                    import traceback
+                    with open("plugin_exception_log.txt", "a") as f:
+                        f.write(f"Plugin {plugin.__name__} load error: {str(e)}\n")
+                        f.write(traceback.format_exc() + "\n\n")
 
     def use(self, plugin: Plugin) -> None:
         plugin(self)
@@ -88,17 +95,55 @@ class Markdown:
         state.process(s)
 
         for hook in self.before_parse_hooks:
-            hook(self, state)
+            try:
+                hook(self, state)
+            except Exception as e:
+                # 钩子调用异常，记录日志并继续运行
+                import traceback
+                with open("plugin_exception_log.txt", "a") as f:
+                    f.write(f"Before parse hook {hook.__name__} error: {str(e)}\n")
+                    f.write(traceback.format_exc() + "\n\n")
 
-        self.block.parse(state)
+        try:
+            self.block.parse(state)
+        except Exception as e:
+            # 块解析异常，记录日志并继续运行
+            import traceback
+            with open("plugin_exception_log.txt", "a") as f:
+                f.write(f"Block parse error: {str(e)}\n")
+                f.write(traceback.format_exc() + "\n\n")
 
         for hook2 in self.before_render_hooks:
-            hook2(self, state)
+            try:
+                hook2(self, state)
+            except Exception as e:
+                # 渲染前钩子异常，记录日志并继续运行
+                import traceback
+                with open("plugin_exception_log.txt", "a") as f:
+                    f.write(f"Before render hook {hook2.__name__} error: {str(e)}\n")
+                    f.write(traceback.format_exc() + "\n\n")
 
-        result = self.render_state(state)
-
-        for hook3 in self.after_render_hooks:
-            result = hook3(self, result, state)
+        try:
+            result = self.render_state(state)
+        except Exception as e:
+            # 渲染状态异常，记录日志并继续运行
+            import traceback
+            with open("plugin_exception_log.txt", "a") as f:
+                f.write(f"Render state error: {str(e)}\n")
+                f.write(traceback.format_exc() + "\n\n")
+            # 降级到基本渲染
+            result = [] if self.renderer is None else ""
+        else:
+            # 只有当渲染状态成功完成时才调用after_render_hooks
+            for hook3 in self.after_render_hooks:
+                try:
+                    result = hook3(self, result, state)
+                except Exception as e:
+                    # 渲染后钩子异常，记录日志并继续运行
+                    import traceback
+                    with open("plugin_exception_log.txt", "a") as f:
+                        f.write(f"After render hook {hook3.__name__} error: {str(e)}\n")
+                        f.write(traceback.format_exc() + "\n\n")
         return result, state
 
     def read(

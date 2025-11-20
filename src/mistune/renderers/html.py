@@ -46,10 +46,12 @@ class HTMLRenderer(BaseRenderer):
         else:
             return func(text)
 
-    def safe_url(self, url: str) -> str:
+    def safe_url(self, url: Optional[str]) -> str:
         """Ensure the given URL is safe. This method is used for rendering
         links, images, and etc.
         """
+        if url is None:
+            return ""
         if self._allow_harmful_protocols is True:
             return escape_text(url)
 
@@ -72,16 +74,19 @@ class HTMLRenderer(BaseRenderer):
     def strong(self, text: str) -> str:
         return "<strong>" + text + "</strong>"
 
-    def link(self, text: str, url: str, title: Optional[str] = None) -> str:
-        s = '<a href="' + self.safe_url(url) + '"'
+    def link(self, text: str, url: Optional[str] = None, title: Optional[str] = None) -> str:
+        # 处理空url情况
+        safe_url = self.safe_url(url) if url is not None else "#"
+        s = '<a href="' + safe_url + '"'
         if title:
             s += ' title="' + safe_entity(title) + '"'
         return s + ">" + text + "</a>"
 
-    def image(self, text: str, url: str, title: Optional[str] = None) -> str:
-        src = self.safe_url(url)
+    def image(self, text: str, url: Optional[str] = None, title: Optional[str] = None) -> str:
+        # 处理空url情况
+        safe_url = self.safe_url(url) if url is not None else ""
         alt = escape_text(striptags(text))
-        s = '<img src="' + src + '" alt="' + alt + '"'
+        s = '<img src="' + safe_url + '" alt="' + alt + '"'
         if title:
             s += ' title="' + safe_entity(title) + '"'
         return s + " />"

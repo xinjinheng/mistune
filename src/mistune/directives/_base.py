@@ -99,13 +99,14 @@ class BaseDirective(metaclass=ABCMeta):
         if method:
             try:
                 token = method(block, m, state)
-            except ValueError as e:
-                token = {"type": "block_error", "raw": str(e)}
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                # 增强指令解析的健壮性，处理更多类型的异常
+                token = {"type": "block_error", "raw": f"Directive {_type} parse error: {str(e)}"}
         else:
             text = m.group(0)
             token = {
                 "type": "block_error",
-                "raw": text,
+                "raw": f"Unknown directive type: {_type}",
             }
 
         if isinstance(token, list):
