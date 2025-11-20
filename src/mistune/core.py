@@ -85,11 +85,20 @@ class BlockState:
         self.tokens.append(token)
 
     def add_paragraph(self, text: str) -> None:
-        last_token = self.last_token()
-        if last_token and last_token["type"] == "paragraph":
-            last_token["text"] += text
+        # 超大文本块内存安全处理：超过1MB自动分块
+        MAX_BLOCK_SIZE = 1024 * 1024  # 1MB
+        
+        if len(text) <= MAX_BLOCK_SIZE:
+            last_token = self.last_token()
+            if last_token and last_token["type"] == "paragraph":
+                last_token["text"] += text
+            else:
+                self.tokens.append({"type": "paragraph", "text": text})
         else:
-            self.tokens.append({"type": "paragraph", "text": text})
+            # 将大文本块分割成多个小文本块
+            chunks = [text[i:i+MAX_BLOCK_SIZE] for i in range(0, len(text), MAX_BLOCK_SIZE)]
+            for chunk in chunks:
+                self.tokens.append({"type": "paragraph", "text": chunk})
 
     def append_paragraph(self) -> Optional[int]:
         last_token = self.last_token()

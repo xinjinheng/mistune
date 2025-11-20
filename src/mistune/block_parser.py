@@ -94,7 +94,7 @@ class BlockParser(Parser[BlockState]):
         self,
         block_quote_rules: Optional[List[str]] = None,
         list_rules: Optional[List[str]] = None,
-        max_nested_level: int = 6,
+        max_nested_level: int = 1000,
     ):
         super(BlockParser, self).__init__()
 
