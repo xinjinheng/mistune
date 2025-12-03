@@ -8,7 +8,7 @@ plugins, compatible with sane CommonMark rules.
 Documentation: https://mistune.lepture.com/
 """
 
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union, Literal
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, Literal
 from .block_parser import BlockParser
 from .core import BaseRenderer, BlockState, InlineState
 from .inline_parser import InlineParser
@@ -16,6 +16,16 @@ from .markdown import Markdown
 from .plugins import Plugin, PluginRef, import_plugin
 from .renderers.html import HTMLRenderer
 from .util import escape, escape_url, safe_entity, unikey
+from .errors import (
+    MistuneError,
+    MistuneParseError,
+    MistuneRenderError,
+    MistunePluginError,
+    MistuneTimeoutError,
+    MistuneConfigurationError,
+)
+from .monitoring import Monitor, get_monitor, set_monitor
+from .timeout import TimeoutController, timeout_decorator
 
 RendererRef = Union[Literal["html", "ast"], BaseRenderer]
 
@@ -25,6 +35,10 @@ def create_markdown(
     hard_wrap: bool = False,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[PluginRef]] = None,
+    parse_timeout: float = 5.0,
+    monitor: Optional[Monitor] = None,
+    error_handler: Optional[Callable[[Exception], Any]] = None,
+    max_recursion_depth: int = 100,
 ) -> Markdown:
     """Create a Markdown instance based on the given condition.
 
@@ -52,7 +66,7 @@ def create_markdown(
     real_plugins: Optional[Iterable[Plugin]] = None
     if plugins is not None:
         real_plugins = [import_plugin(n) for n in plugins]
-    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins)
+    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins, parse_timeout=parse_timeout, monitor=monitor, error_handler=error_handler, max_recursion_depth=max_recursion_depth)
 
 
 html: Markdown = create_markdown(escape=False, plugins=["strikethrough", "footnotes", "table", "speedup"])
@@ -95,6 +109,20 @@ __all__ = [
     "html",
     "create_markdown",
     "markdown",
+    # Errors
+    "MistuneError",
+    "MistuneParseError",
+    "MistuneRenderError",
+    "MistunePluginError",
+    "MistuneTimeoutError",
+    "MistuneConfigurationError",
+    # Monitoring
+    "Monitor",
+    "get_monitor",
+    "set_monitor",
+    # Timeout
+    "TimeoutController",
+    "timeout_decorator",
 ]
 
 __version__ = "3.1.4"
