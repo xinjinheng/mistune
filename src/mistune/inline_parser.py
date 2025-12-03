@@ -1,4 +1,5 @@
 import re
+import traceback
 from typing import (
     Any,
     Dict,
@@ -7,6 +8,8 @@ from typing import (
     MutableMapping,
     Optional,
 )
+from .errors import MistuneParseError
+from .monitoring import get_monitor
 
 from .core import InlineState, Parser
 from .helpers import (
@@ -329,34 +332,63 @@ class InlineParser(Parser[InlineState]):
     def process_text(self, text: str, state: InlineState) -> None:
         state.append_token({"type": "text", "raw": text})
 
+    def parse_method(self, m: Match[str], state: InlineState) -> Optional[int]:
+        monitor = get_monitor()
+        try:
+            method = self._methods[m.lastgroup]
+            return method(m, state)
+        except Exception as e:
+            # 记录单个内联解析方法错误
+            monitor.record_error(e, {
+                "operation": "inline_parse_method",
+                "method_name": m.lastgroup,
+                "match_text": m.group(0)[:50],
+                "current_pos": m.start()
+            })
+            
+            # 容错处理：返回None表示无法处理，让parse方法处理
+            return None
+
     def parse(self, state: InlineState) -> List[Dict[str, Any]]:
-        pos = 0
-        sc = self.compile_sc()
-        while pos < len(state.src):
-            m = sc.search(state.src, pos)
-            if not m:
-                break
+        monitor = get_monitor()
+        try:
+            pos = 0
+            sc = self.compile_sc()
+            while pos < len(state.src):
+                m = sc.search(state.src, pos)
+                if not m:
+                    break
 
-            end_pos = m.start()
-            if end_pos > pos:
-                hole = state.src[pos:end_pos]
-                self.process_text(hole, state)
+                end_pos = m.start()
+                if end_pos > pos:
+                    hole = state.src[pos:end_pos]
+                    self.process_text(hole, state)
 
-            new_pos = self.parse_method(m, state)
-            if not new_pos:
-                # move cursor 1 character forward
-                pos = end_pos + 1
-                hole = state.src[end_pos:pos]
-                self.process_text(hole, state)
-            else:
-                pos = new_pos
+                new_pos = self.parse_method(m, state)
+                if not new_pos:
+                    # move cursor 1 character forward
+                    pos = end_pos + 1
+                    hole = state.src[end_pos:pos]
+                    self.process_text(hole, state)
+                else:
+                    pos = new_pos
 
-        if pos == 0:
-            # special case, just pure text
-            self.process_text(state.src, state)
-        elif pos < len(state.src):
-            self.process_text(state.src[pos:], state)
-        return state.tokens
+            if pos == 0:
+                # special case, just pure text
+                self.process_text(state.src, state)
+            elif pos < len(state.src):
+                self.process_text(state.src[pos:], state)
+            return state.tokens
+        except Exception as e:
+            # 记录内联解析错误
+            monitor.record_error(e, {
+                "operation": "inline_parse",
+                "input_text": state.src[:100] + "..." if len(state.src) > 100 else state.src,
+                "current_state": state.__dict__
+            })
+            
+            # 容错处理：返回原始文本作为单个文本token
+            return [{"type": "text", "raw": state.src}]
 
     def precedence_scan(
         self,
@@ -397,8 +429,20 @@ class InlineParser(Parser[InlineState]):
         return m2_pos
 
     def render(self, state: InlineState) -> List[Dict[str, Any]]:
-        self.parse(state)
-        return state.tokens
+        monitor = get_monitor()
+        try:
+            self.parse(state)
+            return state.tokens
+        except Exception as e:
+            # 记录内联解析错误
+            monitor.record_error(e, {
+                "operation": "inline_render",
+                "input_text": state.src[:100] + "..." if len(state.src) > 100 else state.src,
+                "current_state": state.__dict__
+            })
+            
+            # 容错处理：返回原始文本作为单个文本token
+            return [{"type": "text", "raw": state.src}]
 
     def __call__(self, s: str, env: MutableMapping[str, Any]) -> List[Dict[str, Any]]:
         state = self.state_cls(env)

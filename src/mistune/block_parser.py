@@ -1,4 +1,5 @@
 import re
+import traceback
 from typing import Optional, List, Tuple, Match, Pattern
 import string
 from .util import (
@@ -7,6 +8,8 @@ from .util import (
     expand_tab,
     expand_leading_tab,
 )
+from .errors import MistuneParseError
+from .monitoring import get_monitor
 from .core import Parser, BlockState
 from .helpers import (
     LINK_LABEL,
@@ -442,32 +445,75 @@ class BlockParser(Parser[BlockState]):
         return None
 
     def parse(self, state: BlockState, rules: Optional[List[str]] = None) -> None:
-        sc = self.compile_sc(rules)
+        monitor = get_monitor()
+        try:
+            sc = self.compile_sc(rules)
 
-        while state.cursor < state.cursor_max:
-            m = sc.search(state.src, state.cursor)
-            if not m:
-                break
+            while state.cursor < state.cursor_max:
+                m = sc.search(state.src, state.cursor)
+                if not m:
+                    break
 
-            end_pos = m.start()
-            if end_pos > state.cursor:
-                text = state.get_text(end_pos)
+                end_pos = m.start()
+                if end_pos > state.cursor:
+                    text = state.get_text(end_pos)
+                    state.add_paragraph(text)
+                    state.cursor = end_pos
+
+                try:
+                    end_pos2 = self.parse_method(m, state)
+                except Exception as e:
+                    # 记录单个解析方法错误
+                    monitor.record_error(e, {
+                        "operation": "block_parse_method",
+                        "method_name": m.lastgroup,
+                        "match_text": m.group(0)[:100],
+                        "current_cursor": state.cursor
+                    })
+                    end_pos2 = None
+                if end_pos2:
+                    state.cursor = end_pos2
+                else:
+                    end_pos3 = state.find_line_end()
+                    text = state.get_text(end_pos3)
+                    state.add_paragraph(text)
+                    state.cursor = end_pos3
+
+            if state.cursor < state.cursor_max:
+                text = state.src[state.cursor :]
                 state.add_paragraph(text)
-                state.cursor = end_pos
-
-            end_pos2 = self.parse_method(m, state)
-            if end_pos2:
-                state.cursor = end_pos2
-            else:
-                end_pos3 = state.find_line_end()
-                text = state.get_text(end_pos3)
-                state.add_paragraph(text)
-                state.cursor = end_pos3
-
-        if state.cursor < state.cursor_max:
-            text = state.src[state.cursor :]
-            state.add_paragraph(text)
-            state.cursor = state.cursor_max
+                state.cursor = state.cursor_max
+        except Exception as e:
+            # 记录块解析错误
+            monitor.record_error(e, {
+                "operation": "block_parse",
+                "current_cursor": state.cursor,
+                "cursor_max": state.cursor_max,
+                "current_state": state.__dict__
+            })
+            
+            # 容错处理：尝试跳过错误部分并继续解析
+            try:
+                # 尝试找到下一个换行符，从那里继续解析
+                next_newline = state.src.find('\n', state.cursor)
+                if next_newline != -1:
+                    state.cursor = next_newline + 1
+                    # 继续解析剩余部分
+                    self.parse(state, rules)
+            except Exception as recovery_e:
+                monitor.record_error(recovery_e, {
+                    "operation": "block_parse_recovery",
+                    "original_error": str(e),
+                    "recovery_cursor": state.cursor
+                })
+            
+            # 转换为MistuneParseError
+            if not isinstance(e, MistuneParseError):
+                raise MistuneParseError(
+                    f"块解析错误: {str(e)}",
+                    context={"current_cursor": state.cursor, "original_error": type(e).__name__}
+                ) from e
+            raise
 
 
 def _parse_html_to_end(state: BlockState, end_marker: str, start_pos: int) -> int:
