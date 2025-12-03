@@ -1,5 +1,6 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Dict, Protocol, Union, cast
+from ..errors import MistunePluginError
 
 if TYPE_CHECKING:
     from ..markdown import Markdown
@@ -39,12 +40,18 @@ def import_plugin(name: PluginRef) -> Plugin:
     if name in _cached_modules:
         return _cached_modules[name]
 
-    if name in _plugins:
-        module_path, func_name = _plugins[name].rsplit(".", 1)
-    else:
-        module_path, func_name = name.rsplit(".", 1)
+    try:
+        if name in _plugins:
+            module_path, func_name = _plugins[name].rsplit('.', 1)
+        else:
+            module_path, func_name = name.rsplit('.', 1)
 
-    module = import_module(module_path)
-    plugin = cast(Plugin, getattr(module, func_name))
-    _cached_modules[name] = plugin
-    return plugin
+        module = import_module(module_path)
+        plugin = cast(Plugin, getattr(module, func_name))
+        _cached_modules[name] = plugin
+        return plugin
+    except (ValueError, ImportError, AttributeError) as e:
+        raise MistunePluginError(
+            f"Failed to import plugin '{name}': {str(e)}",
+            context={"plugin_name": name, "error_type": type(e).__name__}
+        ) from e
